@@ -134,3 +134,50 @@ class QuoteStore:
             return None
         return random.choice(matches)
 
+    def add_quote(self, text: str, author: str, category: str) -> dict[str, Any]:
+        clean_text = text.strip()
+        clean_author = author.strip()
+        clean_category = category.strip()
+
+        if not clean_text or len(clean_text) > 300:
+            raise ValueError("Quote text must be between 1 and 300 characters.")
+        if not clean_author or len(clean_author) > 80:
+            raise ValueError("Author must be between 1 and 80 characters.")
+        if not clean_category or len(clean_category) > 40:
+            raise ValueError("Category must be between 1 and 40 characters.")
+
+        with self._lock:
+            quotes = self._read_all()
+            next_id = max((q["id"] for q in quotes), default=0) + 1
+            new_quote = {
+                "id": next_id,
+                "text": clean_text,
+                "author": clean_author,
+                "category": clean_category,
+                "likes": 0,
+                "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+            quotes.append(new_quote)
+            self._write_all(quotes)
+            return new_quote
+
+    def like_quote(self, quote_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            quotes = self._read_all()
+            for quote in quotes:
+                if quote["id"] == quote_id:
+                    quote["likes"] = int(quote.get("likes", 0)) + 1
+                    self._write_all(quotes)
+                    return quote
+        return None
+
+    def delete_quote(self, quote_id: int) -> bool:
+        with self._lock:
+            quotes = self._read_all()
+            remaining = [q for q in quotes if q["id"] != quote_id]
+            if len(remaining) == len(quotes):
+                return False
+            self._write_all(remaining)
+            return True
+
+
