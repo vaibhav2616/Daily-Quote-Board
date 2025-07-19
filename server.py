@@ -106,3 +106,31 @@ class QuoteStore:
         with self._lock:
             return sorted({q["category"] for q in self._read_all()})
 
+    def list_quotes(
+        self, category: str | None = None, search: str | None = None
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            quotes = self._read_all()
+
+        if category and category.lower() != "all":
+            cat_lower = category.strip().lower()
+            quotes = [q for q in quotes if q["category"].lower() == cat_lower]
+
+        if search:
+            term = search.strip().lower()
+            quotes = [
+                q
+                for q in quotes
+                if term in q["text"].lower()
+                or term in q["author"].lower()
+                or term in q["category"].lower()
+            ]
+
+        return list(reversed(quotes))  # Newest first for a lively board
+
+    def get_random_quote(self, category: str | None = None) -> dict[str, Any] | None:
+        matches = self.list_quotes(category=category)
+        if not matches:
+            return None
+        return random.choice(matches)
+
