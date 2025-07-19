@@ -1,0 +1,3 @@
+# Running the application requires ZERO third-party packages (Python stdlib only)!
+# Pytest is only needed to run the automated test suite.
+pytest>=8.0.0
