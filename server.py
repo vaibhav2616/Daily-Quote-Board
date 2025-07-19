@@ -181,3 +181,160 @@ class QuoteStore:
             return True
 
 
+class QuoteRequestHandler(BaseHTTPRequestHandler):
+    """HTTP request handler serving both REST JSON endpoints and static UI files."""
+
+    store: QuoteStore  # Attached dynamically by create_server()
+    static_dir: Path = STATIC_DIR
+
+    def log_message(self, format: str, *args: Any) -> None:
+        """Print concise request logs to the terminal for learning visibility."""
+        print(f"[{self.log_date_time_string()}] {format % args}")
+
+    # ------------------------------------------------------------------
+    # Response Helpers
+    # ------------------------------------------------------------------
+    def _send_cors_headers(self) -> None:
+        # Allowing all origins makes local API testing easy for beginners.
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self._send_cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_file(self, file_path: Path) -> None:
+        resolved_root = self.static_dir.resolve()
+        resolved_target = file_path.resolve()
+
+        # Prevent directory traversal outside static/
+        if resolved_root not in resolved_target.parents and resolved_target != resolved_root:
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": "Access denied"})
+            return
+
+        if not resolved_target.is_file():
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Static file not found"})
+            return
+
+        mime_type, _ = mimetypes.guess_type(str(resolved_target))
+        content = resolved_target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", f"{mime_type or 'application/octet-stream'}; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length_header = self.headers.get("Content-Length")
+        if not length_header:
+            raise ValueError("Request body is required.")
+        try:
+            content_length = int(length_header)
+        except ValueError as exc:
+            raise ValueError("Invalid Content-Length header.") from exc
+
+        if content_length <= 0 or content_length > 65536:
+            raise ValueError("Request body size out of range.")
+
+        raw = self.rfile.read(content_length)
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("Invalid JSON body.") from exc
+
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object.")
+        return data
+
+    @staticmethod
+    def _parse_quote_id(segment: str) -> int | None:
+        try:
+            value = int(segment)
+            return value if value > 0 else None
+        except ValueError:
+            return None
+
+    # ------------------------------------------------------------------
+    # HTTP Method Handlers
+    # ------------------------------------------------------------------
+    def do_OPTIONS(self) -> None:
+        self.send_response(HTTPStatus.NO_CONTENT)
+        self._send_cors_headers()
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path
+        query = parse_qs(parsed.query)
+
+        # Static Frontend Routes
+        if path in ("/", "/index.html"):
+            self._send_file(self.static_dir / "index.html")
+            return
+        if path.startswith("/static/"):
+            rel_path = path[len("/static/") :]
+            self._send_file(self.static_dir / rel_path)
+            return
+
+        # REST API Routes
+        if path == "/api/health":
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "status": "ok",
+                    "service": "daily-quote-board",
+                    "total_quotes": self.store.count(),
+                },
+            )
+            return
+
+        if path == "/api/quotes":
+            category = query.get("category", [None])[0]
+            search = query.get("search", [None])[0]
+            quotes = self.store.list_quotes(category=category, search=search)
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "quotes": quotes,
+                    "count": len(quotes),
+                    "categories": self.store.categories(),
+                },
+            )
+            return
+
+        if path == "/api/quotes/random":
+            category = query.get("category", [None])[0]
+            quote = self.store.get_random_quote(category=category)
+            if quote is None:
+                self._send_json(
+                    HTTPStatus.NOT_FOUND,
+                    {"error": "No quotes matched that category."},
+                )
+                return
+            self._send_json(HTTPStatus.OK, {"quote": quote})
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found."})
+
+
+
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    store: QuoteStore | None = None,
+) -> ThreadingHTTPServer:
+    """Create a configured ThreadingHTTPServer instance."""
+    active_store = store or QuoteStore()
+
+    class BoundHandler(QuoteRequestHandler):
+        pass
+
+    BoundHandler.store = active_store
+    BoundHandler.static_dir = STATIC_DIR
+    return ThreadingHTTPServer((host, port), BoundHandler)
