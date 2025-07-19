@@ -322,6 +322,53 @@ class QuoteRequestHandler(BaseHTTPRequestHandler):
 
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found."})
 
+    def do_POST(self) -> None:
+        path = urlparse(self.path).path
+
+        if path == "/api/quotes":
+            try:
+                body = self._read_json_body()
+                text = str(body.get("text", ""))
+                author = str(body.get("author", ""))
+                category = str(body.get("category", ""))
+                quote = self.store.add_quote(text=text, author=author, category=category)
+            except ValueError as err:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(err)})
+                return
+            self._send_json(HTTPStatus.CREATED, {"quote": quote})
+            return
+
+        parts = [p for p in path.split("/") if p]
+        if len(parts) == 4 and parts[0] == "api" and parts[1] == "quotes" and parts[3] == "like":
+            quote_id = self._parse_quote_id(parts[2])
+            if quote_id is None:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid quote id."})
+                return
+            updated = self.store.like_quote(quote_id)
+            if updated is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Quote not found."})
+                return
+            self._send_json(HTTPStatus.OK, {"quote": updated})
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found."})
+
+    def do_DELETE(self) -> None:
+        path = urlparse(self.path).path
+        parts = [p for p in path.split("/") if p]
+        if len(parts) == 3 and parts[0] == "api" and parts[1] == "quotes":
+            quote_id = self._parse_quote_id(parts[2])
+            if quote_id is None:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid quote id."})
+                return
+            deleted = self.store.delete_quote(quote_id)
+            if not deleted:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Quote not found."})
+                return
+            self._send_json(HTTPStatus.OK, {"deleted": True, "id": quote_id})
+            return
+
+        self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found."})
 
 
 def create_server(
