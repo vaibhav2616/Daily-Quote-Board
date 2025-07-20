@@ -22,6 +22,45 @@
       </div>
     </header>
 
+    <!-- Spotlight Random Quote -->
+    <section class="card spotlight">
+      <div class="spotlight-header">
+        <span class="section-label">Quote Spotlight</span>
+        <div class="spotlight-controls">
+          <select id="random-category" aria-label="Random quote category">
+            <option value="All">All categories</option>
+          </select>
+          <button type="button" id="surprise-btn" class="btn btn-primary">Surprise Me</button>
+        </div>
+      </div>
+      <blockquote id="spotlight-text" class="spotlight-quote">Loading quote...</blockquote>
+      <p id="spotlight-meta" class="spotlight-meta"></p>
+    </section>
+
+    <div class="layout-grid">
+      <!-- Left Column: Add Quote Form -->
+      <section class="card">
+        <h2>Add a Quote</h2>
+        <p class="hint">Sends <code>POST /api/quotes</code> with JSON in the request body.</p>
+        <form id="quote-form" class="stack-form">
+          <label>
+            Quote Text
+            <textarea id="quote-text" rows="3" maxlength="300" placeholder="Write something memorable..." required></textarea>
+          </label>
+          <label>
+            Author
+            <input type="text" id="quote-author" maxlength="80" placeholder="e.g. Grace Hopper" required />
+          </label>
+          <label>
+            Category
+            <input type="text" id="quote-category" maxlength="40" placeholder="e.g. Python, Web Dev, Mindset" required />
+          </label>
+          <button type="submit" class="btn btn-primary">Publish Quote</button>
+          <p id="form-feedback" class="feedback" role="status"></p>
+        </form>
+      </section>
+
+    </div>
   </div>
 </body>
 </html>
