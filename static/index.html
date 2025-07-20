@@ -60,7 +60,34 @@
         </form>
       </section>
 
+      <!-- Right Column: Browse & Filter Quotes -->
+      <section class="card">
+        <div class="board-header">
+          <div>
+            <h2>Quote Wall <span id="quote-count" class="count-pill">0</span></h2>
+            <p class="hint">Uses <code>GET /api/quotes?category=...&amp;search=...</code></p>
+          </div>
+          <input type="search" id="search-input" class="search-box" placeholder="Search quotes or authors..." />
+        </div>
+
+        <div id="category-filters" class="pill-row"></div>
+        <div id="quotes-list" class="quotes-list"></div>
+      </section>
     </div>
+
+    <!-- Learning Tool: Live API Inspector -->
+    <section class="card inspector">
+      <div class="inspector-header">
+        <div>
+          <h2>Live API Inspector</h2>
+          <p class="hint">Watch the real HTTP requests your browser sends to Python in real time.</p>
+        </div>
+        <button type="button" id="clear-log-btn" class="btn btn-ghost">Clear Log</button>
+      </div>
+      <div id="api-log" class="api-log"></div>
+    </section>
   </div>
+
+  <script src="/static/app.js"></script>
 </body>
 </html>
