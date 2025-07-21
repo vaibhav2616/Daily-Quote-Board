@@ -73,3 +73,55 @@ def test_health_and_initial_seed_quotes(live_server: tuple[str, int]):
     assert len(quotes_resp["categories"]) >= 3
 
 
+def test_filter_and_random_quote(live_server: tuple[str, int]):
+    status, filtered = request_json(live_server, "GET", "/api/quotes?category=Python")
+    assert status == 200
+    assert filtered["count"] >= 1
+    assert all(q["category"] == "Python" for q in filtered["quotes"])
+
+    status_r, random_resp = request_json(live_server, "GET", "/api/quotes/random?category=Python")
+    assert status_r == 200
+    assert random_resp["quote"]["category"] == "Python"
+
+    status_miss, err = request_json(live_server, "GET", "/api/quotes/random?category=NonExistent")
+    assert status_miss == 404
+    assert "error" in err
+
+
+def test_create_like_and_delete_quote_flow(live_server: tuple[str, int]):
+    # Create validation failure
+    bad_status, bad_body = request_json(
+        live_server, "POST", "/api/quotes", {"text": "", "author": "Ada", "category": "Python"}
+    )
+    assert bad_status == 400
+    assert "error" in bad_body
+
+    # Create valid quote
+    create_status, created = request_json(
+        live_server,
+        "POST",
+        "/api/quotes",
+        {"text": "Readability counts.", "author": "Tim Peters", "category": "Python"},
+    )
+    assert create_status == 201
+    quote_id = created["quote"]["id"]
+    assert created["quote"]["likes"] == 0
+
+    # Like quote
+    like_status, liked = request_json(live_server, "POST", f"/api/quotes/{quote_id}/like")
+    assert like_status == 200
+    assert liked["quote"]["likes"] == 1
+
+    # Search finds newly created quote
+    search_status, search_resp = request_json(live_server, "GET", "/api/quotes?search=Readability")
+    assert search_status == 200
+    assert any(q["id"] == quote_id for q in search_resp["quotes"])
+
+    # Delete quote
+    del_status, del_resp = request_json(live_server, "DELETE", f"/api/quotes/{quote_id}")
+    assert del_status == 200
+    assert del_resp["deleted"] is True
+
+    # Deleting again returns 404
+    del_again_status, _ = request_json(live_server, "DELETE", f"/api/quotes/{quote_id}")
+    assert del_again_status == 404
