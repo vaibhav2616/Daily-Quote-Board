@@ -117,3 +117,117 @@ function renderCategories(categories) {
   el.randomCategory.value = allCats.includes(prev) ? prev : "All";
 }
 
+function renderQuotes(quotes) {
+  el.quoteCount.textContent = String(quotes.length);
+  el.quotesList.innerHTML = "";
+
+  if (quotes.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "No quotes match your filter. Add one on the left!";
+    el.quotesList.appendChild(empty);
+    return;
+  }
+
+  for (const q of quotes) {
+    const item = document.createElement("article");
+    item.className = "quote-item";
+
+    const quoteText = document.createElement("p");
+    quoteText.className = "quote-text";
+    quoteText.textContent = `"${q.text}"`;
+
+    const footer = document.createElement("div");
+    footer.className = "quote-footer";
+
+    const meta = document.createElement("span");
+    meta.textContent = `${q.author} • ${q.category}`;
+
+    const actions = document.createElement("div");
+    actions.className = "quote-actions";
+
+    const likeBtn = document.createElement("button");
+    likeBtn.type = "button";
+    likeBtn.className = "like-btn";
+    likeBtn.textContent = `♥ ${q.likes}`;
+    likeBtn.addEventListener("click", async () => {
+      await apiRequest(`/api/quotes/${q.id}/like`, { method: "POST" });
+      await loadQuotes();
+      await checkHealth();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-danger";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      await apiRequest(`/api/quotes/${q.id}`, { method: "DELETE" });
+      await loadQuotes();
+      await checkHealth();
+    });
+
+    actions.append(likeBtn, delBtn);
+    footer.append(meta, actions);
+    item.append(quoteText, footer);
+    el.quotesList.appendChild(item);
+  }
+}
+
+async function loadQuotes() {
+  const params = new URLSearchParams();
+  if (state.selectedCategory !== "All") {
+    params.set("category", state.selectedCategory);
+  }
+  if (state.search.trim()) {
+    params.set("search", state.search.trim());
+  }
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const data = await apiRequest(`/api/quotes${qs}`);
+  renderCategories(data.categories);
+  renderQuotes(data.quotes);
+}
+
+el.quoteForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  el.formFeedback.textContent = "";
+  el.formFeedback.className = "feedback";
+
+  const payload = {
+    text: el.quoteText.value,
+    author: el.quoteAuthor.value,
+    category: el.quoteCategory.value,
+  };
+
+  try {
+    await apiRequest("/api/quotes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    el.quoteForm.reset();
+    el.formFeedback.textContent = "Quote published!";
+    el.formFeedback.classList.add("ok");
+    state.selectedCategory = "All";
+    await loadQuotes();
+    await checkHealth();
+  } catch (err) {
+    el.formFeedback.textContent = err.message;
+    el.formFeedback.classList.add("error");
+  }
+});
+
+el.surpriseBtn.addEventListener("click", loadRandomQuote);
+el.searchInput.addEventListener("input", () => {
+  state.search = el.searchInput.value;
+  loadQuotes();
+});
+el.clearLogBtn.addEventListener("click", () => {
+  el.apiLog.innerHTML = "";
+});
+
+// Initialize page
+(async function init() {
+  await checkHealth();
+  await loadQuotes();
+  await loadRandomQuote();
+})();
