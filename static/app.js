@@ -65,3 +65,55 @@ function appendApiLog(method, path, status, elapsedMs, payload) {
   el.apiLog.prepend(entry);
 }
 
+async function checkHealth() {
+  try {
+    const data = await apiRequest("/api/health");
+    el.healthText.textContent = `Online • ${data.total_quotes} quotes`;
+  } catch {
+    el.healthText.textContent = "Server offline";
+  }
+}
+
+async function loadRandomQuote() {
+  const cat = el.randomCategory.value;
+  const query = cat && cat !== "All" ? `?category=${encodeURIComponent(cat)}` : "";
+  try {
+    const data = await apiRequest(`/api/quotes/random${query}`);
+    const q = data.quote;
+    el.spotlightText.textContent = `"${q.text}"`;
+    el.spotlightMeta.textContent = `— ${q.author} • ${q.category} • ♥ ${q.likes}`;
+  } catch (err) {
+    el.spotlightText.textContent = err.message;
+    el.spotlightMeta.textContent = "";
+  }
+}
+
+function renderCategories(categories) {
+  const allCats = ["All", ...categories];
+
+  // Filter pills
+  el.categoryFilters.innerHTML = "";
+  for (const cat of allCats) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `filter-pill${state.selectedCategory === cat ? " active" : ""}`;
+    btn.textContent = cat;
+    btn.addEventListener("click", () => {
+      state.selectedCategory = cat;
+      loadQuotes();
+    });
+    el.categoryFilters.appendChild(btn);
+  }
+
+  // Random dropdown (preserve current selection if still present)
+  const prev = el.randomCategory.value || "All";
+  el.randomCategory.innerHTML = "";
+  for (const cat of allCats) {
+    const opt = document.createElement("option");
+    opt.value = cat;
+    opt.textContent = cat === "All" ? "All categories" : cat;
+    el.randomCategory.appendChild(opt);
+  }
+  el.randomCategory.value = allCats.includes(prev) ? prev : "All";
+}
+
