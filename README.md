@@ -4,6 +4,8 @@
 
 A zero-dependency Python HTTP API and interactive web app that teaches how the web works from scratch without hiding behind a framework.
 
+![Daily Quote Board Preview](preview.png)
+
 ## What You Will Learn
 
 - Serving HTML, CSS, and JavaScript directly from Python using `http.server.ThreadingHTTPServer`
